@@ -1,0 +1,36 @@
+:root {
+  --bg: #0b0f19;
+  --fg: #ffffff;
+  --glass: rgba(255,255,255,0.10);
+  --glass-soft: rgba(255,255,255,0.06);
+  --border: rgba(255,255,255,0.18);
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Segoe UI Emoji;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+.glass { backdrop-filter: blur(18px) saturate(130%); background: var(--glass); border: 1px solid var(--border); border-radius: 16px; }
+.glass-soft { backdrop-filter: blur(12px) saturate(120%); background: var(--glass-soft); border: 1px solid var(--border); border-radius: 16px; }
+.row { display: grid; gap: 16px; }
+.row.cols-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.row.cols-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.row.cols-4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.p-12 { padding: 12px; } .p-16{padding:16px;} .p-20{padding:20px;} .p-24{padding:24px;}
+.mt-8{margin-top:8px;} .mt-12{margin-top:12px;} .mt-16{margin-top:16px;} .mt-24{margin-top:24px;}
+.btn { display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; border:1px solid var(--border); background: rgba(255,255,255,0.08); color:#fff; cursor:pointer; }
+.btn:disabled { opacity:.6; cursor:not-allowed; }
+.input, select, textarea { width:100%; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background: rgba(255,255,255,0.08); color:#fff; }
+.label { font-size:12px; opacity:.8; display:block; margin-bottom:4px; }
+.badge { display:inline-block; padding:4px 8px; border-radius:999px; border:1px solid var(--border); background: rgba(255,255,255,0.10); }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 10px 12px; border-bottom:1px solid rgba(255,255,255,0.12); text-align:left; }
+.tabs { display:flex; gap:8px; padding:6px; border-radius:999px; border:1px solid var(--border); background: rgba(255,255,255,0.06); }
+.tab { padding:6px 12px; border-radius:999px; cursor:pointer; border:1px solid transparent; }
+.tab.active { background: rgba(255,255,255,0.12); border-color: var(--border); }
+dialog::backdrop { background: rgba(0,0,0,0.45); backdrop-filter: blur(2px); }
+dialog { border:none; border-radius:16px; padding:0; }
