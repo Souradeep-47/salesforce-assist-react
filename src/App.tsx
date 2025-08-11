@@ -3,6 +3,45 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip as RTooltip } from "recharts";
 
+/** ---------- Minimal Modal components (no external UI deps) ---------- */
+function Modal({
+  open,
+  onClose,
+  className = "",
+  children,
+}: { open: boolean; onClose: () => void; className?: string; children?: React.ReactNode }) {
+  console.log("Modal open/close status", open);
+  console.log("Modal rendered", children);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className={`relative max-w-3xl w-[92vw] max-h-[85vh] overflow-auto rounded-2xl glass p-6 ${className}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+const ModalHeader: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+  <div className="mb-3"><div className="text-lg font-semibold">{children}</div></div>
+);
+
+/** ---------- Simple fallback talking points (no AI key required) ---------- */
+function buildNBAFallback(
+  data: HcpInsight,
+  company?: string | null,
+  product?: string | null
+): string[] {
+  const tips: string[] = [];
+  if (data.upcomingPatients > 0) tips.push(`You have ${data.upcomingPatients} patient(s) due within the next window; align outreach within 72 hours.`);
+  if (data.recentPatients > 0) tips.push(`Recently saw ${data.recentPatients} patient(s); close the loop with a short recap and new-evidence bullet.`);
+  if ((data.newPatientShare || 0) >= 0.3) tips.push(`High new‑patient mix (${pctFmt(data.newPatientShare)}). Share starter protocols and access steps.`);
+  if (data.topDrugByCount?.drug_name) tips.push(`Top drug used: ${data.topDrugByCount.drug_name}. Prepare switch/combination data where relevant.`);
+  if (company) tips.push(`Tailor message to ${company}${product ? ` – ${product}` : ""} positioning in this TA.`);
+  if (!tips.length) tips.push("Focus on a concise value prop and offer a quick hall consult this week.");
+  return tips;
+}
+
 type ClaimRow = Record<string, string> & {
   claim_date?: string;
   hcp_id?: string; hcp_specialty?: string; site_of_care?: string; ta?: string;
@@ -112,6 +151,9 @@ export default function App() {
   const insights = useMemo(() => aggregateByHcp(rows, taFilter, today, lookbackDays, horizonDays), [rows, taFilter, today, lookbackDays, horizonDays]);
   const kpis = useMemo(() => ({ totalHcps: insights.length, totalPatients: insights.reduce((s, i) => s + i.patients, 0), flaggedHcps: insights.filter(i => i.upcomingPatients > 0 || i.recentPatients > 0).length, newShare: insights.length ? insights.reduce((s, i) => s + i.newPatientShare, 0) / insights.length : 0 }), [insights]);
 
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogHcp, setDialogHcp] = useState<HcpInsight | null>(null);
+
   const handleFile = (f: File) => {
     Papa.parse<ClaimRow>(f, { header: true, skipEmptyLines: true, complete: (results) => {
       const norm = results.data.map((r: any) => { const o: Record<string, string> = {}; Object.keys(r).forEach(k => { const nk = k?.toString?.().trim().toLowerCase().replace(/\\s+/g, "_"); if (nk) o[nk] = r[k]; }); return o as ClaimRow; }); setRows(norm);
@@ -198,45 +240,218 @@ export default function App() {
 
         <section className="glass p-16 mt-16">
           {!insights.length && <div style={{opacity:.8}}>Upload a CSV to see results.</div>}
-          <div className="row cols-3">
+          <div className="row cols-3 gap-8">
             {insights.map(i => (
-              <div key={i.hcp_id} className="glass-soft p-16">
-                <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start'}}>
-                  <div>
-                    <div style={{fontWeight:600}}>HCP {i.hcp_id}</div>
-                    <div style={{opacity:.8, fontSize:12}}>{i.hcp_specialty || "—"} • {i.site_of_care || "—"}</div>
-                    <div className="mt-8"><span className="badge">{i.ta || "TA"}</span></div>
+              <div
+                key={i.hcp_id}
+                className="bg-white/10 shadow-md rounded-2xl p-4 flex flex-col"
+                style={{
+                  minWidth: 0,
+                  marginBottom: 0,
+                  marginTop: 0,
+                  marginLeft: 0,
+                  marginRight: 0,
+                  boxShadow: '0 2px 12px 0 rgba(0,0,0,0.08)',
+                  borderRadius: 18,
+                  padding: 24,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                  height: '100%',
+                }}
+              >
+                {/* Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: 22, lineHeight: 1.2, marginBottom: 2, color: '#fff' }}>
+                      HCP {i.hcp_id}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 13, color: '#a1a1aa', fontWeight: 500 }}>
+                        {i.hcp_specialty || "—"}
+                      </span>
+                      <span style={{ fontSize: 13, color: '#a1a1aa' }}>•</span>
+                      <span style={{ fontSize: 13, color: '#a1a1aa' }}>
+                        {i.site_of_care || "—"}
+                      </span>
+                    </div>
                   </div>
-                  <div title={`Last seen: ${dateFmt(i.lastSeenMax)} • Next appt: ${dateFmt(i.nextApptMin)}`} style={{opacity:.7}}>ℹ️</div>
+                  <div
+                    title={`Last seen: ${dateFmt(i.lastSeenMax)} • Next appt: ${dateFmt(i.nextApptMin)}`}
+                    style={{ opacity: 0.7, fontSize: 18, marginLeft: 8, cursor: 'help', color: '#e0e7ef' }}
+                  >
+                    ℹ️
+                  </div>
                 </div>
-                <div className="row cols-3 mt-12">
-                  <div className="glass p-12">
-                    <div className="label">Patients</div>
-                    <div style={{fontWeight:600}}>{numberFmt(i.patients)}</div>
+                {/* TA pill */}
+                <div style={{ marginBottom: 8 }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '2px 14px',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      borderRadius: 999,
+                      background: 'rgba(99,102,241,0.13)',
+                      color: '#6366f1',
+                      letterSpacing: 0.2,
+                    }}
+                  >
+                    {i.ta || "TA"}
+                  </span>
+                </div>
+                {/* KPIs */}
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    marginBottom: 6,
+                  }}
+                >
+                  <div
+                    style={{
+                      flex: 1,
+                      background: 'rgba(30,41,59,0.13)',
+                      borderRadius: 14,
+                      padding: '14px 0',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: '#a1a1aa', marginBottom: 2, fontWeight: 500 }}>Patients</div>
+                    <div style={{ fontWeight: 700, fontSize: 19, color: '#fff' }}>{numberFmt(i.patients)}</div>
                   </div>
-                  <div className="glass p-12">
-                    <div className="label">New patient %</div>
-                    <div style={{fontWeight:600}}>{pctFmt(i.newPatientShare)}</div>
+                  <div
+                    style={{
+                      flex: 1,
+                      background: 'rgba(30,41,59,0.13)',
+                      borderRadius: 14,
+                      padding: '14px 0',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: '#a1a1aa', marginBottom: 2, fontWeight: 500 }}>New patient %</div>
+                    <div style={{ fontWeight: 700, fontSize: 19, color: '#fff' }}>{pctFmt(i.newPatientShare)}</div>
                   </div>
-                  <div className="glass p-12">
-                    <div className="label">Top drug</div>
-                    <div style={{fontWeight:600}}>{i.topDrugByCount?.drug_name || "—"}</div>
+                  <div
+                    style={{
+                      flex: 1,
+                      background: 'rgba(30,41,59,0.13)',
+                      borderRadius: 14,
+                      padding: '14px 0',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: '#a1a1aa', marginBottom: 2, fontWeight: 500 }}>Top drug</div>
+                    <div style={{ fontWeight: 700, fontSize: 19, color: '#fff' }}>{i.topDrugByCount?.drug_name || "—"}</div>
                   </div>
                 </div>
-                <div style={{height:144}}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={Object.entries(i.drugClassMix).map(([name, value]) => ({ name, value }))}>
-                      <XAxis dataKey="name" hide /><YAxis hide /><RTooltip formatter={(v: any, n: any) => [v, n]} />
-                      <Bar dataKey="value" radius={[6,6,0,0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-12" style={{display:'flex', gap:8}}>
-                  <button className="btn" onClick={() => {}}>Rep plan & details</button>
+                {/* Snapshot Details */}
+                <div style={{ marginTop: 10 }}>
+                  <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 5, color: '#e0e7ef', letterSpacing: 0.01 }}>
+                    Snapshot Details
+                  </div>
+                  <ul
+                    style={{
+                      paddingLeft: 20,
+                      margin: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                      fontSize: 14,
+                      color: '#a1a1aa',
+                      fontWeight: 400,
+                      listStyleType: 'disc',
+                    }}
+                  >
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>Specialty:</span> {i.hcp_specialty || "—"}
+                    </li>
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>Site:</span> {i.site_of_care || "—"}
+                    </li>
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>Patients (total / recent / upcoming):</span> {i.patients} / {i.recentPatients} / {i.upcomingPatients}
+                    </li>
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>New patient share:</span> {pctFmt(i.newPatientShare)}
+                    </li>
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>Top drug:</span> {i.topDrugByCount?.drug_name || "—"}
+                    </li>
+                    <li>
+                      <span style={{ color: '#e0e7ef' }}>Last seen:</span> {dateFmt(i.lastSeenMax)} <span style={{ color: '#a1a1aa' }}>•</span> <span style={{ color: '#e0e7ef' }}>Next appt:</span> {dateFmt(i.nextApptMin)}
+                    </li>
+                  </ul>
                 </div>
               </div>
             ))}
           </div>
+          {/* <div className="space-y-4 text-sm">
+              <ModalHeader>Rep plan for HCP {dialogHcp.hcp_id}</ModalHeader>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-2xl glass-soft">
+                  <div className="font-medium mb-1">Snapshot</div>
+                  <ul className="list-disc pl-5 space-y-1">
+                    <li>Specialty: {dialogHcp.hcp_specialty || "—"}</li>
+                    <li>Site: {dialogHcp.site_of_care || "—"}</li>
+                    <li>Patients (total / recent / upcoming): {dialogHcp.patients} / {dialogHcp.recentPatients} / {dialogHcp.upcomingPatients}</li>
+                    <li>New patient share: {pctFmt(dialogHcp.newPatientShare)}</li>
+                    <li>Top drug: {dialogHcp.topDrugByCount?.drug_name || "—"}</li>
+                    <li>Last seen: {dateFmt(dialogHcp.lastSeenMax)} • Next appt: {dateFmt(dialogHcp.nextApptMin)}</li>
+                  </ul>
+                </div>
+
+                <div className="p-3 rounded-2xl glass-soft">
+                  <div className="font-medium mb-1">Drug class mix</div>
+                  <div className="h-40">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={Object.entries(dialogHcp.drugClassMix).map(([name, value]) => ({ name, value }))}>
+                        <XAxis dataKey="name" hide />
+                        <YAxis hide />
+                        <RTooltip formatter={(v: any, n: any) => [v, n]} />
+                        <Bar dataKey="value" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl glass-soft">
+                <div className="font-medium mb-2">Hyper-personalised talking points</div>
+                <ol className="list-decimal pl-5 space-y-1">
+                  {buildNBAFallback(dialogHcp, companySelection, productSelection).map((t, idx) => <li key={idx}>{t}</li>)}
+                </ol>
+              </div>
+
+              <div className="p-3 rounded-2xl glass-soft">
+                <div className="font-medium mb-2">Suggested outreach cadence</div>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>T-72 to T-24 hours</strong>: Short email referencing 1–2 patients due (no PHI), attach two-slide summary.</li>
+                  <li><strong>T-24 to T-0</strong>: WhatsApp/text with single data point + PDF link; request 10-minute hall consult.</li>
+                  <li><strong>Post-visit</strong>: Capture feedback; log objections; schedule CME invite if interest shown.</li>
+                </ul>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button className="btn" onClick={() => setDialogOpen(false)}>Close</button>
+              </div>
+            </div> */}
         </section>
 
         <section className="glass p-16 mt-16">
